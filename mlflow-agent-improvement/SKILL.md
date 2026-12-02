@@ -31,6 +31,14 @@ calls, tool arguments/results, retrieval/filtering, and required tools that neve
 inspect preceding turns too. If tracing is missing, use `mlflow-trace-instrumentation` when available and
 verify a real persisted trace before diagnosis.
 
+For Databricks experiments with recurring quality or performance issues, use the
+[issue detection API](../mlflow-trace-analysis/references/issue-detection.md) to
+find patterns across traces. Reuse existing findings and cited trace IDs in the
+local code investigation, and confirm the proposed cause in source before
+editing. Detection discovers issues; it does not set up a regression evaluation
+or online scorer. When prevention is requested, implement and run the coverage
+below.
+
 Include existing `mlflow.notes`. Persist the user's complaint verbatim as a HUMAN assessment with
 `mlflow.log_feedback(trace_id=..., name="user_review", value=False, rationale=...,
 source=mlflow.entities.AssessmentSource(source_type="HUMAN", source_id=...))`; do not invent a complaint for a
