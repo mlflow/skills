@@ -73,6 +73,8 @@ Report observed versus expected behavior, trace and decisive span IDs, the evide
 During long analyses or detection runs, share progress with findings and the next
 step. A successful launch is not completed detection: track the run to its
 terminal state and retrieve its findings before reporting success. Report
+the originating run's checked status when reusing findings too; an existing
+issue alone does not establish successful completion. Report
 pending or failed detection explicitly if completion cannot be established, and
 continue manual analysis when detection is unavailable.
 

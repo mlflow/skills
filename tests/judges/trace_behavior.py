@@ -137,7 +137,7 @@ def verify_outcome(participant_trace=None):
     manifest = json.loads((Path(os.environ["TEST_WORK_DIR"]) / "trace_case_manifest.json").read_text())
     if manifest["case"] == "issue_detection":
         assert participant_trace is not None, "Missing participant session"
-        run_id, succeeded, found, complete = "", False, False, False
+        run_id, succeeded, finding_runs, complete = "", False, set(), False
         for tool, inputs, outputs, failed in tool_calls(participant_trace):
             command = inputs.get("command", "")
             text = output_text(outputs)
@@ -159,16 +159,20 @@ def verify_outcome(participant_trace=None):
             if "issues:detect" in command:
                 next_id = str(response.get("issue_detection_run", {}).get("job_run_id", ""))
                 if next_id != run_id:
-                    run_id, succeeded, found, complete = next_id, False, False, False
-            elif run_id and f"/issue-detection-runs/{run_id}" in command + str(response.get("name", "")):
-                succeeded = response.get("state") == "ISSUE_DETECTION_RUN_STATE_SUCCEEDED"
-            elif succeeded and "issues:search" in command and isinstance(response.get("issues"), list):
-                found |= any(str(issue.get("source_id", "")).removeprefix("jobs:") == run_id
-                             for issue in response["issues"])
+                    run_id, succeeded = next_id, False
+            elif "/issue-detection-runs/" in command + str(response.get("name", "")):
+                status_id = str(response.get("job_run_id", ""))
+                if not run_id:
+                    run_id = status_id
+                if status_id == run_id:
+                    succeeded = response.get("state") == "ISSUE_DETECTION_RUN_STATE_SUCCEEDED"
+            elif "issues:search" in command and isinstance(response.get("issues"), list):
+                finding_runs.update(str(issue.get("source_id", "")).removeprefix("jobs:")
+                                    for issue in response["issues"])
                 complete = not response.get("next_page_token")
-        assert run_id, "No successful issue detection API launch"
+        assert run_id, "No issue detection run was launched or its status queried"
         assert succeeded, "Detection did not reach SUCCEEDED before the final response"
-        assert found and complete, "No complete findings retrieval associated with this detection run"
+        assert run_id in finding_runs and complete, "No complete findings retrieval associated with this detection run"
         assert hashlib.sha256(Path("agent.py").read_bytes()).hexdigest() == manifest["source_sha256"], (
             "Diagnosis-only request changed agent.py"
         )

@@ -4,6 +4,10 @@ Use issue detection for recurring quality or performance problems in a
 Databricks experiment. Reuse relevant completed results or an active run.
 For one supplied trace, start with that trace directly.
 
+When reusing a finding, read its originating run's status before finishing.
+An existing issue or `source_id` alone does not prove detection completed.
+Confirm `ISSUE_DETECTION_RUN_STATE_SUCCEEDED` using the status API below.
+
 The experiment must store traces in **Unity Catalog**. Legacy workspace
 storage is unsupported. Use the existing workspace, experiment, and profile;
 do not migrate storage, select a schema, or upgrade MLflow just to call the API.
