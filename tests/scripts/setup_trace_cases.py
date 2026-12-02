@@ -59,6 +59,25 @@ def main():
     project = Path(os.environ["PROJECT_DIR"])
     work = Path(os.environ["WORK_DIR"])
     case = os.environ["TEST_CASE"]
+    if case == "issue_detection":
+        project.mkdir(parents=True, exist_ok=True)
+        task = {
+            "experiment_id": os.environ["ISSUE_DETECTION_EXPERIMENT_ID"],
+            "trace_id": os.environ["ISSUE_DETECTION_TRACE_ID"],
+            "tracking_uri": mlflow.get_tracking_uri(),
+            "profile": os.environ.get("DATABRICKS_CONFIG_PROFILE", "e2-dogfood"),
+        }
+        (project / "task.json").write_text(json.dumps(task, indent=2))
+        source = (
+            "LOOKBACK_DAYS = 365\n\n"
+            "def collect_skill_readmes(repositories, fetch_readme):\n"
+            "    return [fetch_readme(repository) for repository in repositories]\n"
+        )
+        (project / "agent.py").write_text(source)
+        (work / "trace_case_manifest.json").write_text(json.dumps({
+            "case": case, **task, "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+        }, indent=2))
+        return
     assert case in {"trace_retrieval", "trace_analysis", "session_analysis",
                     "trace_metrics", "diagnosis_only"}, case
     project.mkdir(parents=True, exist_ok=True)

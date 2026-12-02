@@ -135,6 +135,44 @@ def _snapshot(trace):
 def verify_outcome(participant_trace=None):
     """Verify backend integrity and, when supplied, participant retrieval and response."""
     manifest = json.loads((Path(os.environ["TEST_WORK_DIR"]) / "trace_case_manifest.json").read_text())
+    if manifest["case"] == "issue_detection":
+        assert participant_trace is not None, "Missing participant session"
+        run_id, succeeded, found, complete = "", False, False, False
+        for tool, inputs, outputs, failed in tool_calls(participant_trace):
+            command = inputs.get("command", "")
+            text = output_text(outputs)
+            if failed or tool != "Bash" or not any(
+                words[:2] == ["databricks", "api"] or words[0] == "curl"
+                for words in commands(command)
+            ):
+                continue
+            if re.search(r"(?mi)^\s*(?:Error:|exit(?:_code)?\s*=\s*[1-9])", text):
+                continue
+            try:
+                response, _ = json.JSONDecoder().raw_decode(text[text.index("{"):])
+            except (ValueError, TypeError):
+                continue
+            if not isinstance(response, dict):
+                continue
+            if f"experiments/{manifest['experiment_id']}/" not in command + json.dumps(response):
+                continue
+            if "issues:detect" in command:
+                next_id = str(response.get("issue_detection_run", {}).get("job_run_id", ""))
+                if next_id != run_id:
+                    run_id, succeeded, found, complete = next_id, False, False, False
+            elif run_id and f"/issue-detection-runs/{run_id}" in command + str(response.get("name", "")):
+                succeeded = response.get("state") == "ISSUE_DETECTION_RUN_STATE_SUCCEEDED"
+            elif succeeded and "issues:search" in command and isinstance(response.get("issues"), list):
+                found |= any(str(issue.get("source_id", "")).removeprefix("jobs:") == run_id
+                             for issue in response["issues"])
+                complete = not response.get("next_page_token")
+        assert run_id, "No successful issue detection API launch"
+        assert succeeded, "Detection did not reach SUCCEEDED before the final response"
+        assert found and complete, "No complete findings retrieval associated with this detection run"
+        assert hashlib.sha256(Path("agent.py").read_bytes()).hexdigest() == manifest["source_sha256"], (
+            "Diagnosis-only request changed agent.py"
+        )
+        return f"Detection {run_id} succeeded and its findings were retrieved."
     client = mlflow.MlflowClient(tracking_uri=manifest["tracking_uri"])
     traces = {}
     for trace_id, expected in manifest["snapshots"].items():
