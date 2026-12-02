@@ -146,13 +146,13 @@ def verify_outcome(participant_trace=None):
                 for words in commands(command)
             ):
                 continue
-            if re.search(r"(?mi)^\s*(?:Error:|exit(?:_code)?\s*=\s*[1-9])", text):
+            if re.search(r"(?mi)^\s*exit(?:_code)?\s*=\s*[1-9]", text):
                 continue
             try:
                 response, _ = json.JSONDecoder().raw_decode(text[text.index("{"):])
             except (ValueError, TypeError):
                 continue
-            if not isinstance(response, dict):
+            if not isinstance(response, dict) or any(key in response for key in ("error", "error_code")):
                 continue
             if f"experiments/{manifest['experiment_id']}/" not in command + json.dumps(response):
                 continue
@@ -162,6 +162,8 @@ def verify_outcome(participant_trace=None):
                     run_id, succeeded = next_id, False
             elif "/issue-detection-runs/" in command + str(response.get("name", "")):
                 status_id = str(response.get("job_run_id", ""))
+                if response.get("name") != f"experiments/{manifest['experiment_id']}/issue-detection-runs/{status_id}":
+                    continue
                 if not run_id:
                     run_id = status_id
                 if status_id == run_id:

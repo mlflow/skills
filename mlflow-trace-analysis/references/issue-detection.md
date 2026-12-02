@@ -23,6 +23,9 @@ databricks api post \
 The response contains `issue_detection_run.name`, `job_run_id`, and `state`.
 Use the returned resource name to check status:
 
+For a reused finding, strip `jobs:` from `source_id` and use resource name
+`experiments/<experiment_id>/issue-detection-runs/<job_run_id>`.
+
 ```bash
 databricks api get \
   "/api/2.0/mlflow/${DETECTION_RUN_RESOURCE}" --profile <profile>
