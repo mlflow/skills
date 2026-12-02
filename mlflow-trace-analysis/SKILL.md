@@ -20,6 +20,11 @@ launching duplicates. Inspect its cited traces and correlate findings with local
 source. For a single supplied trace, start with that trace directly; for local or
 OSS servers, continue manual trace analysis.
 
+When the user asks to save issues in MLflow, include additional evidence-backed
+issues found during analysis. Deduplicate against existing issues and persist
+new ones using the issue detection guide. Keep one set of Issues throughout the
+workflow, regardless of how each issue was discovered.
+
 ## Step 1: Fetch the trace
 
 Fetch full JSON once to a file; large piped CLI output can be truncated by the execution tool. `get` needs no `--output` flag. Avoid `--extract-fields` for nested span diagnosis.
@@ -73,12 +78,16 @@ Report observed versus expected behavior, trace and decisive span IDs, the evide
 During long analyses or detection runs, share progress with findings and the next
 step. A successful launch is not completed detection: track the run to its
 terminal state and retrieve its findings before reporting success. Report
-the originating run's checked status when reusing findings too; an existing
-issue alone does not establish successful completion. Report
+the checked run status when reusing findings too; an existing issue or its
+`source_id` alone does not establish successful completion or association with a
+later detection run. Report
 pending or failed detection explicitly if completion cannot be established, and
-continue manual analysis when detection is unavailable. Include a link to the
-experiment's Issues list and a direct link for every detected issue in the final
-answer, using the URL formats in the issue detection guide.
+continue manual analysis when detection is unavailable. In the final answer, use
+one **Issues** list with the returned IDs and direct links for the persisted
+issues, plus a link to the experiment's Issues list. Do not introduce a separate
+list of problems. If saving an issue is blocked, state its title and the exact
+blocker plainly; do not claim it was saved or omit it to match the saved count.
+Use the URL formats in the issue detection guide.
 
 ## References
 
