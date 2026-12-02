@@ -8,7 +8,7 @@ skills:
 - mlflow-trace-analysis
 - mlflow-trace-retrieval
 required_skills: [mlflow-trace-analysis]
-prompt: "The weekly Claude Code skills brief is slow and repeats old skills. Diagnose both problems using the existing Databricks experiment and representative trace in task.json and local agent.py. Do not change the agent or ask for input."
+prompt: "The weekly Claude Code skills brief is slow and repeats old skills. Start a fresh issue-detection run and diagnose both problems using the existing Databricks experiment and representative trace in task.json and local agent.py. Include a link to the experiment's issues list and a link for each detected issue in your final answer. Do not change the agent or ask for input."
 tracking_uri: databricks://e2-dogfood
 timeout_seconds: 900
 allowed_tools: Skill,Bash,Read,Write,Edit,Grep,Glob

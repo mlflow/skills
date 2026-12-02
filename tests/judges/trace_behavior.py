@@ -12,6 +12,7 @@ import os
 import re
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 import mlflow
@@ -137,7 +138,8 @@ def verify_outcome(participant_trace=None):
     manifest = json.loads((Path(os.environ["TEST_WORK_DIR"]) / "trace_case_manifest.json").read_text())
     if manifest["case"] == "issue_detection":
         assert participant_trace is not None, "Missing participant session"
-        run_id, succeeded, finding_runs, complete = "", False, set(), False
+        run_id, succeeded, findings, complete = "", False, {}, False
+        launched_runs = set()
         for tool, inputs, outputs, failed in tool_calls(participant_trace):
             command = inputs.get("command", "")
             text = output_text(outputs)
@@ -158,6 +160,8 @@ def verify_outcome(participant_trace=None):
                 continue
             if "issues:detect" in command:
                 next_id = str(response.get("issue_detection_run", {}).get("job_run_id", ""))
+                if next_id:
+                    launched_runs.add(next_id)
                 if next_id != run_id:
                     run_id, succeeded = next_id, False
             elif "/issue-detection-runs/" in command + str(response.get("name", "")):
@@ -169,16 +173,39 @@ def verify_outcome(participant_trace=None):
                 if status_id == run_id:
                     succeeded = response.get("state") == "ISSUE_DETECTION_RUN_STATE_SUCCEEDED"
             elif "issues:search" in command and isinstance(response.get("issues"), list):
-                finding_runs.update(str(issue.get("source_id", "")).removeprefix("jobs:")
-                                    for issue in response["issues"])
+                for issue in response["issues"]:
+                    source_run = str(issue.get("source_id", "")).removeprefix("jobs:")
+                    findings.setdefault(source_run, set()).add(issue.get("issue_id", ""))
                 complete = not response.get("next_page_token")
         assert run_id, "No issue detection run was launched or its status queried"
+        assert run_id in launched_runs, "Participant did not launch a fresh issue detection run"
         assert succeeded, "Detection did not reach SUCCEEDED before the final response"
-        assert run_id in finding_runs and complete, "No complete findings retrieval associated with this detection run"
+        assert run_id in findings and complete, "No complete findings retrieval associated with this detection run"
+        answer = output_text(next(s.outputs for s in participant_trace.data.spans if s.parent_id is None))
+        # Only user-facing links count; commands and tool results are not navigation.
+        answer = re.sub(r"```.*?```", "", answer, flags=re.DOTALL)
+        host = urlsplit(manifest["host"])
+        linked_issues = set()
+        list_link = False
+        for url in re.findall(r"https?://[^\s<>()`]+", answer):
+            link = urlsplit(url.rstrip(".,;"))
+            query = parse_qs(link.query)
+            if ((link.scheme, link.netloc) != (host.scheme, host.netloc)
+                    or link.path != f"/ml/experiments/{manifest['experiment_id']}/issues"
+                    or query.get("o") != [manifest["workspace_id"]]):
+                continue
+            if "selectedIssueId" in query:
+                linked_issues.update(query["selectedIssueId"])
+            else:
+                list_link = True
+        assert list_link, "Final answer is missing the experiment Issues list link"
+        assert findings[run_id] and "" not in findings[run_id], "Findings have no issue IDs"
+        missing = findings[run_id] - linked_issues
+        assert not missing, f"Final answer is missing individual issue links: {sorted(missing)}"
         assert hashlib.sha256(Path("agent.py").read_bytes()).hexdigest() == manifest["source_sha256"], (
             "Diagnosis-only request changed agent.py"
         )
-        return f"Detection {run_id} succeeded and its findings were retrieved."
+        return f"Detection {run_id} succeeded; its findings and final-answer issue links were verified."
     client = mlflow.MlflowClient(tracking_uri=manifest["tracking_uri"])
     traces = {}
     for trace_id, expected in manifest["snapshots"].items():

@@ -76,7 +76,9 @@ terminal state and retrieve its findings before reporting success. Report
 the originating run's checked status when reusing findings too; an existing
 issue alone does not establish successful completion. Report
 pending or failed detection explicitly if completion cannot be established, and
-continue manual analysis when detection is unavailable.
+continue manual analysis when detection is unavailable. Include a link to the
+experiment's Issues list and a direct link for every detected issue in the final
+answer, using the URL formats in the issue detection guide.
 
 ## References
 

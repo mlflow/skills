@@ -48,6 +48,22 @@ Share progress while waiting. Launch acceptance is not completion: report
 failed, blocked, or pending detection explicitly, and continue manual analysis
 when unavailable. Do not infer missing trace content from a failed fetch.
 
+## Link the results
+
+Include the experiment's **Issues** list in the final answer:
+`<host>/ml/experiments/<experiment_id>/issues?o=<workspace_id>`.
+Link every detected issue by its title, using its returned `issue_id`:
+`<host>/ml/experiments/<experiment_id>/issues?o=<workspace_id>&selectedIssueId=<issue_id>`.
+Use the actual host, workspace, and experiment; URL-encode query values. A raw
+issue ID or API endpoint is not a user-facing issue link. Manually diagnosed
+problems without a saved issue have no issue URL; label them separately rather
+than inventing an ID.
+
+Check completion with the status API and retrieve findings before the final
+answer. Do not stop at launch or hand the user a Jobs command to check it.
+If detection is genuinely blocked, include the Issues list link and the exact
+blocker, and do not claim the detection workflow completed.
+
 Inspect findings' full traces and correlate them with local source or the
 repository recorded in trace metadata. Report which problems detection found
 and which it missed. If source is inaccessible, request access and label fixes

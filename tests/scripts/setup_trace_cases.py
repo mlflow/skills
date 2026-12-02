@@ -12,6 +12,8 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from databricks.sdk import WorkspaceClient
+
 import mlflow
 from mlflow.entities import AssessmentError, SpanStatus, SpanStatusCode
 
@@ -67,6 +69,11 @@ def main():
             "tracking_uri": mlflow.get_tracking_uri(),
             "profile": os.environ.get("DATABRICKS_CONFIG_PROFILE", "e2-dogfood"),
         }
+        workspace = WorkspaceClient(profile=task["profile"])
+        task["host"] = workspace.config.host.rstrip("/")
+        task["workspace_id"] = str(
+            getattr(workspace.config, "workspace_id", None) or workspace.get_workspace_id()
+        )
         (project / "task.json").write_text(json.dumps(task, indent=2))
         source = (
             "LOOKBACK_DAYS = 365\n\n"
