@@ -20,10 +20,9 @@ launching duplicates. Inspect its cited traces and correlate findings with local
 source. For a single supplied trace, start with that trace directly; for local or
 OSS servers, continue manual trace analysis.
 
-When the user asks to save issues in MLflow, include additional evidence-backed
-issues found during analysis. Deduplicate against existing issues and persist
-new ones using the issue detection guide. Keep one set of Issues throughout the
-workflow, regardless of how each issue was discovered.
+Save additional issues found during Databricks trace analysis in the same
+experiment. Reuse existing issue IDs for duplicates and report one linked Issues
+list, following the issue detection guide.
 
 ## Step 1: Fetch the trace
 

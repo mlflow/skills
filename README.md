@@ -30,7 +30,7 @@ Building production-ready AI agents is hard. You need observability to understan
 | **mlflow-sagemaker** | Connects to SageMaker Managed MLflow. |
 | **mlflow-trace-instrumentation** | Instruments Python and TypeScript applications. |
 | **mlflow-trace-retrieval** | Finds and filters traces. |
-| **mlflow-trace-analysis** | Analyzes traces, agent failures, and multi-turn sessions, including quality and performance issues with the Databricks issue detection API. |
+| **mlflow-trace-analysis** | Analyzes traces, agent failures, and multi-turn sessions. |
 | **mlflow-trace-metrics** | Queries aggregate trace metrics. |
 | **mlflow-evaluation** | Designs scorers and runs GenAI evaluation. |
 | **mlflow-agent-improvement** | Fixes agent behavior with trace-grounded regression tests. |

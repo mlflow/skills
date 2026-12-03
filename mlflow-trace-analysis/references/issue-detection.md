@@ -54,11 +54,9 @@ when unavailable. Do not infer missing trace content from a failed fetch.
 
 ## Save and report issues
 
-When the user authorizes saving additional issues, persist every additional
-issue supported by trace evidence, including issues discovered through manual
-analysis. Search existing issues first and compare the behavior, root cause, and
-evidence so that another example of the same issue reuses its saved ID. Do not
-discard distinct issues to make the findings count match the current saved count.
+Save additional issues supported by trace evidence in the same experiment.
+Reuse an existing issue ID when the behavior and cause match; save distinct
+issues separately.
 
 Create each additional issue in the same experiment:
 
@@ -80,8 +78,7 @@ native issue-to-trace association. Omit `source_id` and `source_run_id` for
 independently discovered issues rather than attributing them to the detector.
 Distinguish a hypothesis from a confirmed cause. If the API or
 permissions block saving, report the affected issue and exact blocker plainly.
-Do not invent an ID, imply that unsaved work was persisted, or ask again for
-authorization the user already gave.
+Use the returned issue ID and report whether saving succeeded.
 
 Include the experiment's **Issues** list in the final answer:
 `<host>/ml/experiments/<experiment_id>/issues?o=<workspace_id>`.

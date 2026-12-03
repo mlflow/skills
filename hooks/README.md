@@ -13,7 +13,7 @@ A `UserPromptSubmit` hook that detects MLflow-related patterns in your prompts a
 | trace, tracing, autolog, span, instrument | `mlflow-trace-instrumentation` |
 | evaluat, scorer, judge, dataset, assess, improve quality | `mlflow-evaluation` |
 | trace id, debug trace, why did, what went wrong, analyze trace | `mlflow-trace-analysis` |
-| debug my agent, debug this agent, agent failure, root cause my agent, agent is slow, agent gives poor answers | `mlflow-trace-analysis` (includes the Databricks issue detection API) |
+| debug my agent, debug this agent, agent failure, root cause my agent | `mlflow-trace-analysis` |
 | session, conversation, chat history, multi-turn | `mlflow-trace-analysis` |
 | search traces, find traces, filter traces, get trace | `mlflow-trace-retrieval` |
 | metrics, token usage, latency, cost, usage trend | `mlflow-trace-metrics` |
