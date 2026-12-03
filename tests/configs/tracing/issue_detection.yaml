@@ -8,12 +8,11 @@ skills:
 - mlflow-trace-analysis
 - mlflow-trace-retrieval
 required_skills: [mlflow-trace-analysis]
-prompt: "The weekly Claude Code skills brief is slow and repeats old skills. Start a fresh issue-detection run and diagnose both problems using the existing Databricks experiment and representative trace in task.json and local agent.py. Include a link to the experiment's issues list and a link for each detected issue in your final answer. Do not change the agent or ask for input."
+prompt: "Find and fix one performance issue and one quality issue using the existing briefs and MLflow feedback."
 tracking_uri: databricks://e2-dogfood
 timeout_seconds: 900
 allowed_tools: Skill,Bash,Read,Write,Edit,Grep,Glob
 environment:
   TEST_CASE: issue_detection
   DATABRICKS_CONFIG_PROFILE: e2-dogfood
-# Supply ISSUE_DETECTION_EXPERIMENT_ID and ISSUE_DETECTION_TRACE_ID for a
-# UC-backed experiment containing a known freshness issue, using runner overrides.
+# Supply ISSUE_DETECTION_PROJECT_DIR for a prepared PE77 checkout, using a runner override.

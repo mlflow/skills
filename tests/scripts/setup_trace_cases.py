@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import sys
 import time
 import uuid
@@ -62,12 +63,17 @@ def main():
     work = Path(os.environ["WORK_DIR"])
     case = os.environ["TEST_CASE"]
     if case == "issue_detection":
-        project.mkdir(parents=True, exist_ok=True)
+        source_project = Path(os.environ["ISSUE_DETECTION_PROJECT_DIR"]).resolve()
+        shutil.copytree(source_project, project, symlinks=True,
+                        ignore=shutil.ignore_patterns(".venv", "__pycache__"))
+        (project / ".venv").symlink_to(source_project / ".venv", target_is_directory=True)
+        ready = project / ".study/ready.md"
+        ready.write_text(ready.read_text().replace(str(source_project), str(project)))
+        study = json.loads((project / ".study/manifest.json").read_text())
         task = {
-            "experiment_id": os.environ["ISSUE_DETECTION_EXPERIMENT_ID"],
-            "trace_id": os.environ["ISSUE_DETECTION_TRACE_ID"],
+            "experiment_id": study["experiment_id"],
             "tracking_uri": mlflow.get_tracking_uri(),
-            "profile": os.environ.get("DATABRICKS_CONFIG_PROFILE", "e2-dogfood"),
+            "profile": study["profile"],
         }
         workspace = WorkspaceClient(profile=task["profile"])
         task["host"] = workspace.config.host.rstrip("/")
@@ -75,14 +81,8 @@ def main():
             getattr(workspace.config, "workspace_id", None) or workspace.get_workspace_id()
         )
         (project / "task.json").write_text(json.dumps(task, indent=2))
-        source = (
-            "LOOKBACK_DAYS = 365\n\n"
-            "def collect_skill_readmes(repositories, fetch_readme):\n"
-            "    return [fetch_readme(repository) for repository in repositories]\n"
-        )
-        (project / "agent.py").write_text(source)
         (work / "trace_case_manifest.json").write_text(json.dumps({
-            "case": case, **task, "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+            "case": case, **task,
         }, indent=2))
         return
     assert case in {"trace_retrieval", "trace_analysis", "session_analysis",
