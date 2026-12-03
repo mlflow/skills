@@ -436,6 +436,21 @@ def test_issue_detection_success(issue_detection, polling, source_id):
     ))
 
 
+@pytest.mark.parametrize("launched", [True, False])
+def test_issue_detection_ignores_unrelated_heredoc_quotes(issue_detection, launched):
+    case = issue_detection
+    events = [bash("python - <<'PY'\nprint('''caller's context''')\nPY", "caller's context")]
+    if launched:
+        events.append(case.launch)
+    events.extend([bash(case.status_command, json.dumps(case.status)),
+                   bash(case.search_command, json.dumps(case.findings))])
+    if launched:
+        assert verify_outcome(case.trace(*events))
+    else:
+        with pytest.raises(AssertionError, match="No issue detection run"):
+            verify_outcome(case.trace(*events))
+
+
 @pytest.mark.parametrize("update_time,passes", [
     ("2026-12-02T09:59:59Z", False),
     ("2026-12-02T10:00:00Z", True),

@@ -164,7 +164,12 @@ def verify_outcome(participant_trace=None):
             # A polling loop executes the API inside command substitution.
             lexer = shlex.shlex(command, posix=True, punctuation_chars="()")
             lexer.whitespace_split = True
-            tokens = list(lexer)
+            try:
+                tokens = list(lexer)
+                shell_commands = list(commands(command))
+            except ValueError:
+                # Heredoc bodies can contain quotes belonging to another language.
+                continue
             nested_api = any(
                 i > 0 and tokens[i - 1].endswith("(")
                 and Path(token).name == "databricks" and tokens[i + 1:i + 2] == ["api"]
@@ -172,7 +177,7 @@ def verify_outcome(participant_trace=None):
             )
             if not nested_api and not any(
                 words[:2] == ["databricks", "api"] or words[0] == "curl"
-                for words in commands(command)
+                for words in shell_commands
             ):
                 continue
             if re.search(r"(?mi)^\s*exit(?:_code)?\s*=\s*[1-9]", text):
