@@ -25,8 +25,9 @@ established, without silently replacing APIs/backend/provider.
 
 ## Step 1: Explore: trace-grounded diagnosis before edits
 
-When diagnosing quality or performance issues in a Databricks experiment, launch
-[issue detection](../mlflow-trace-analysis/references/issue-detection.md) and use its findings to guide diagnosis.
+For quality or performance investigations in a Databricks experiment, first run
+[issue detection](../mlflow-trace-analysis/references/issue-detection.md) through completion and retrieve its findings.
+This surfaces recurring patterns before narrowing the investigation to individual traces.
 
 Consume an existing diagnosis; otherwise use `mlflow-trace-analysis` when available. Fetch the full trace (`mlflow
 traces get --trace-id <ID>`, stderr separate from JSON) and inspect LLM instructions/messages, emitted tool
