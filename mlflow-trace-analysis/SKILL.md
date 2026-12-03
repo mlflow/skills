@@ -56,7 +56,8 @@ See the [refund-policy evidence table](references/session-analysis.md#worked-exa
 
 ## Verification
 
-When using issue detection, include the experiment's Issues-page link and link each returned issue by title.
+When using issue detection, include the Issues-page link and every returned issue as a linked title,
+including findings left unfixed.
 
 Report observed versus expected behavior, trace and decisive span IDs, the evidence chain, confidence and the smallest likely remedy. Confirm claims against actual span I/O and feedback semantics, not previews alone. If evidence is missing, say what would resolve the uncertainty; do not promote a hypothesis to a confirmed root cause.
 

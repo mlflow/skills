@@ -3,32 +3,34 @@
 Requires traces stored in Unity Catalog. Use the experiment's existing
 Databricks profile and experiment ID.
 
-Launch detection to analyze the current traces; `issues:search` only lists saved issues:
+Run this sequence to analyze the current traces and retrieve the completed findings.
+Searching before completion returns previously saved issues.
 
 ```bash
+PROFILE=<profile>
+EXPERIMENT_ID=<experiment_id>
+DETECTION=$(databricks api post \
+  "/api/2.0/mlflow/experiments/${EXPERIMENT_ID}/issues:detect" \
+  --profile "$PROFILE" --json '{}') || exit 1
+printf '%s\n' "$DETECTION"
+RESOURCE=$(printf '%s' "$DETECTION" | jq -er '.issue_detection_run.name') || exit 1
+
+while true; do
+  STATUS=$(databricks api get "/api/2.0/mlflow/${RESOURCE}" --profile "$PROFILE") || exit 1
+  printf '%s\n' "$STATUS"
+  case $(printf '%s' "$STATUS" | jq -r '.state') in
+    ISSUE_DETECTION_RUN_STATE_SUCCEEDED) break ;;
+    ISSUE_DETECTION_RUN_STATE_RUNNING) sleep 20 ;;
+    *) exit 1 ;;
+  esac
+done
 databricks api post \
-  "/api/2.0/mlflow/experiments/${MLFLOW_EXPERIMENT_ID}/issues:detect" \
-  --profile <profile> --json '{}'
+  "/api/2.0/mlflow/experiments/${EXPERIMENT_ID}/issues:search" \
+  --profile "$PROFILE" --json '{"view":"FULL","page_size":100}'
 ```
 
-Set `DETECTION_RUN_RESOURCE` to the returned `issue_detection_run.name`:
-
-```bash
-databricks api get \
-  "/api/2.0/mlflow/${DETECTION_RUN_RESOURCE}" --profile <profile>
-```
-
-Poll until a terminal state, sharing progress while waiting. Require
-`ISSUE_DETECTION_RUN_STATE_SUCCEEDED` before reporting completion; the launch
-response alone is insufficient. Use this endpoint to check status, not Jobs.
-
-Retrieve the issues after completion:
-
-```bash
-databricks api post \
-  "/api/2.0/mlflow/experiments/${MLFLOW_EXPERIMENT_ID}/issues:search" \
-  --profile <profile> --json '{"view":"FULL","page_size":100}'
-```
+Share progress while waiting. The launch response alone is insufficient; use the
+returned run resource to check completion, not Jobs.
 
 Follow `next_page_token` using `page_token`. Existing issues may retain their
 original `source_id` when later detection runs update them.
@@ -45,8 +47,9 @@ databricks api post \
   }'
 ```
 
-Report one Issues list with linked issue titles and the experiment's Issues-list
-link. Use the actual host, workspace, experiment, and returned issue IDs:
+Report one Issues list with linked issue titles, including findings left unfixed,
+and the experiment's Issues-list link. Use the actual host, workspace, experiment,
+and returned issue IDs:
 
 - Issues list: `<host>/ml/experiments/<experiment_id>/issues?o=<workspace_id>`
 - Individual issue: `<host>/ml/experiments/<experiment_id>/issues?o=<workspace_id>&selectedIssueId=<issue_id>`
