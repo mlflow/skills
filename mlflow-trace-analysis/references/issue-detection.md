@@ -3,7 +3,7 @@
 Requires traces stored in Unity Catalog. Use the experiment's existing
 Databricks profile and experiment ID.
 
-Launch detection:
+Launch detection to analyze the current traces; `issues:search` only lists saved issues:
 
 ```bash
 databricks api post \

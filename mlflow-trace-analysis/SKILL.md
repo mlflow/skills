@@ -13,9 +13,8 @@ Before searching for an unknown trace ID, read [trace retrieval](../mlflow-trace
 
 Prefer existing evidence. Only when no usable trace exists, reproduce once through the normal instrumented entry point when safe; otherwise report the missing evidence. Record HUMAN feedback only when authorized and attached to an identified trace.
 
-For recurring quality or performance problems in a Databricks experiment, use the
-[issue detection API](references/issue-detection.md) early to find patterns across
-traces.
+When diagnosing quality or performance issues in a Databricks experiment, launch
+[issue detection](references/issue-detection.md) to find patterns across traces.
 
 ## Step 1: Fetch the trace
 
