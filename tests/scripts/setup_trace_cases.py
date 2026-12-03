@@ -5,12 +5,15 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import sys
 import time
 import uuid
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+
+from databricks.sdk import WorkspaceClient
 
 import mlflow
 from mlflow.entities import AssessmentError, SpanStatus, SpanStatusCode
@@ -59,6 +62,29 @@ def main():
     project = Path(os.environ["PROJECT_DIR"])
     work = Path(os.environ["WORK_DIR"])
     case = os.environ["TEST_CASE"]
+    if case == "issue_detection":
+        source_project = Path(os.environ["ISSUE_DETECTION_PROJECT_DIR"]).resolve()
+        shutil.copytree(source_project, project, symlinks=True,
+                        ignore=shutil.ignore_patterns(".venv", "__pycache__"))
+        (project / ".venv").symlink_to(source_project / ".venv", target_is_directory=True)
+        ready = project / ".study/ready.md"
+        ready.write_text(ready.read_text().replace(str(source_project), str(project)))
+        study = json.loads((project / ".study/manifest.json").read_text())
+        task = {
+            "experiment_id": study["experiment_id"],
+            "tracking_uri": mlflow.get_tracking_uri(),
+            "profile": study["profile"],
+        }
+        workspace = WorkspaceClient(profile=task["profile"])
+        task["host"] = workspace.config.host.rstrip("/")
+        task["workspace_id"] = str(
+            getattr(workspace.config, "workspace_id", None) or workspace.get_workspace_id()
+        )
+        (project / "task.json").write_text(json.dumps(task, indent=2))
+        (work / "trace_case_manifest.json").write_text(json.dumps({
+            "case": case, **task,
+        }, indent=2))
+        return
     assert case in {"trace_retrieval", "trace_analysis", "session_analysis",
                     "trace_metrics", "diagnosis_only"}, case
     project.mkdir(parents=True, exist_ok=True)

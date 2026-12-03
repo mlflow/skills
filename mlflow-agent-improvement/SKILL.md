@@ -1,7 +1,8 @@
 ---
 name: mlflow-agent-improvement
 description: >-
-  Fix or change an AI agent's behavior using MLflow traces and regression tests.
+  Find and fix AI agent quality or performance issues, or change agent behavior,
+  using MLflow traces and regression tests.
   Use for wrong answers, missing tool calls, new business rules, or context and
   token-cost optimization. Diagnose first, prove a regression fails, implement
   the smallest fix, and verify it passes without breaking existing behavior.
@@ -24,6 +25,10 @@ established, without silently replacing APIs/backend/provider.
 - For multiple reported issues, repeat the loop per issue: one diagnosis and targeted change at a time.
 
 ## Step 1: Explore: trace-grounded diagnosis before edits
+
+For quality or performance investigations in a Databricks experiment, first run
+[issue detection](../mlflow-trace-analysis/references/issue-detection.md) through completion and retrieve its findings.
+This surfaces recurring patterns before narrowing the investigation to individual traces.
 
 Consume an existing diagnosis; otherwise use `mlflow-trace-analysis` when available. Fetch the full trace (`mlflow
 traces get --trace-id <ID>`, stderr separate from JSON) and inspect LLM instructions/messages, emitted tool
@@ -111,6 +116,9 @@ just the judge's score. Present that evidence for user inspection. If confirmati
 separately from tests passed; do not claim the user approved a trace they have not seen.
 
 ## Verification
+
+When using issue detection, include the Issues-page link and every returned issue as a linked title,
+including findings left unfixed.
 
 Report the diagnosis, changed files, exact commands and observed fail-before/pass-after results, existing-test
 outcome, and fresh trace ID/URL. State missing verification honestly. Completion requires passing regressions,

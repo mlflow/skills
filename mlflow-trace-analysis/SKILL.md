@@ -13,7 +13,11 @@ Before searching for an unknown trace ID, read [trace retrieval](../mlflow-trace
 
 Prefer existing evidence. Only when no usable trace exists, reproduce once through the normal instrumented entry point when safe; otherwise report the missing evidence. Record HUMAN feedback only when authorized and attached to an identified trace.
 
-## Step 1: Fetch the trace
+## Step 1: Detect issues and fetch the trace
+
+For quality or performance investigations in a Databricks experiment, first run
+[issue detection](references/issue-detection.md) through completion and retrieve its findings.
+This surfaces recurring patterns before narrowing the investigation to individual traces.
 
 Fetch full JSON once to a file; large piped CLI output can be truncated by the execution tool. `get` needs no `--output` flag. Avoid `--extract-fields` for nested span diagnosis.
 
@@ -51,6 +55,9 @@ Correlate the decisive span's observed data with relevant source/configuration w
 See the [refund-policy evidence table](references/session-analysis.md#worked-example-refund-policy-propagation) for a retrieval miss, unsupported answer and later propagation.
 
 ## Verification
+
+When using issue detection, include the Issues-page link and every returned issue as a linked title,
+including findings left unfixed.
 
 Report observed versus expected behavior, trace and decisive span IDs, the evidence chain, confidence and the smallest likely remedy. Confirm claims against actual span I/O and feedback semantics, not previews alone. If evidence is missing, say what would resolve the uncertainty; do not promote a hypothesis to a confirmed root cause.
 

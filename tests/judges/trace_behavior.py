@@ -10,9 +10,14 @@ import json
 import math
 import os
 import re
+import shlex
+from datetime import datetime
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
+
+from databricks.sdk import WorkspaceClient
 
 import mlflow
 from mlflow.entities import Feedback
@@ -132,9 +137,145 @@ def _snapshot(trace):
     }
 
 
+def _json_objects(text):
+    decoder = json.JSONDecoder()
+    position = 0
+    while (position := text.find("{", position)) >= 0:
+        try:
+            response, position = decoder.raw_decode(text, position)
+        except ValueError:
+            position += 1
+            continue
+        if isinstance(response, dict):
+            yield response
+
+
 def verify_outcome(participant_trace=None):
     """Verify backend integrity and, when supplied, participant retrieval and response."""
     manifest = json.loads((Path(os.environ["TEST_WORK_DIR"]) / "trace_case_manifest.json").read_text())
+    if manifest["case"] == "issue_detection":
+        assert participant_trace is not None, "Missing participant session"
+        run_id, succeeded, findings, complete = "", False, {}, False
+        launched_runs, created_issues = set(), set()
+        run_start, run_end = None, None
+        for tool, inputs, outputs, failed in tool_calls(participant_trace):
+            command = inputs.get("command", "")
+            text = output_text(outputs)
+            if failed or tool != "Bash":
+                continue
+            # A polling loop executes the API inside command substitution.
+            lexer = shlex.shlex(command, posix=True, punctuation_chars="();&|")
+            lexer.whitespace_split = True
+            try:
+                tokens = list(lexer)
+                variables = dict(token.split("=", 1) for token in tokens
+                                 if re.fullmatch(r"[A-Za-z_]\w*=[\w./:-]+", token))
+                command = re.sub(r"\$\{(\w+)\}|\$(\w+)",
+                                 lambda match: variables.get(match[1] or match[2], match[0]), command)
+                shell_commands = list(commands(command))
+            except ValueError:
+                # Heredoc bodies can contain quotes belonging to another language.
+                continue
+            nested_api = any(
+                i > 0 and tokens[i - 1].endswith("(")
+                and Path(token).name == "databricks" and tokens[i + 1:i + 2] == ["api"]
+                for i, token in enumerate(tokens)
+            )
+            if not nested_api and not any(
+                words[:2] == ["databricks", "api"] or words[0] == "curl"
+                for words in shell_commands
+            ):
+                continue
+            if re.search(r"(?mi)^\s*exit(?:_code)?\s*=\s*[1-9]", text):
+                continue
+            background = re.search(r"Output is being written to:\s*(/\S+)", text)
+            if background:
+                output_file = Path(background[1].rstrip("."))
+                root = next(span for span in participant_trace.data.spans if span.parent_id is None)
+                assert output_file.stat().st_mtime_ns <= root.end_time_ns, "Background API output finished after the final response"
+                text += "\n" + output_file.read_text()
+            responses = list(_json_objects(text))
+            resource = f"experiments/{manifest['experiment_id']}/issue-detection-runs/{run_id}"
+            status_path = f"/api/2.0/mlflow/{resource}"
+            filtered_success = re.search(
+                r'(?m)^\s*"state":\s*"ISSUE_DETECTION_RUN_STATE_SUCCEEDED"\s*,?\s*$', text
+            )
+            if (filtered_success and any(words[:4] == ["databricks", "api", "get", status_path]
+                                         for words in shell_commands)
+                    and not any(response.get("name") == resource for response in responses)):
+                # Recover timing metadata when the participant displayed only the state.
+                responses.append(WorkspaceClient(profile=manifest["profile"]).api_client.do(
+                    "GET", status_path
+                ))
+            for words in shell_commands:
+                search_path = f"/api/2.0/mlflow/experiments/{manifest['experiment_id']}/issues:search"
+                if words[:4] == ["databricks", "api", "post", search_path] and ">" in words:
+                    saved_file = Path(words[words.index(">") + 1])
+                    if background:
+                        assert saved_file.stat().st_mtime_ns <= root.end_time_ns, "Findings were saved after the final response"
+                    saved_response = saved_file.read_text()
+                    responses.extend(_json_objects(saved_response))
+            for response in responses:
+                if any(key in response for key in ("error", "error_code")):
+                    continue
+                if f"experiments/{manifest['experiment_id']}/" not in command + json.dumps(response):
+                    continue
+                if "issues:detect" in command and "issue_detection_run" in response:
+                    next_id = str(response["issue_detection_run"].get("job_run_id", ""))
+                    if next_id:
+                        launched_runs.add(next_id)
+                    if next_id != run_id:
+                        run_id, succeeded, run_start, run_end = next_id, False, None, None
+                elif response.get("state") and "/issue-detection-runs/" in command + str(response.get("name", "")):
+                    status_id = str(response.get("job_run_id", ""))
+                    if response.get("name") != f"experiments/{manifest['experiment_id']}/issue-detection-runs/{status_id}":
+                        continue
+                    if status_id == run_id:
+                        succeeded = response.get("state") == "ISSUE_DETECTION_RUN_STATE_SUCCEEDED"
+                        run_start, run_end = response.get("start_time"), response.get("end_time")
+                elif "issues:search" in command and isinstance(response.get("issues"), list):
+                    findings.update((issue.get("issue_id", ""), issue) for issue in response["issues"])
+                    complete = not response.get("next_page_token")
+                elif response.get("issue_id") and re.search(r"/issues[\s\"']", command):
+                    created_issues.add(response["issue_id"])
+        assert run_id, "No issue detection run was launched or its status queried"
+        assert run_id in launched_runs, "Participant did not launch a fresh issue detection run"
+        assert succeeded, "Detection did not reach SUCCEEDED before the final response"
+        matching_issues = set()
+        for issue_id, issue in findings.items():
+            same_source = issue.get("source_id") == f"jobs:{run_id}"
+            updated_during_run = False
+            if run_start and run_end and issue.get("update_time"):
+                start, updated, end = (
+                    datetime.fromisoformat(value.replace("Z", "+00:00"))
+                    for value in (run_start, issue["update_time"], run_end)
+                )
+                updated_during_run = start <= updated <= end
+            if same_source or updated_during_run:
+                matching_issues.add(issue_id)
+        assert matching_issues and complete, "No complete findings retrieval associated with this detection run"
+        answer = output_text(next(s.outputs for s in participant_trace.data.spans if s.parent_id is None))
+        # Only user-facing links count; commands and tool results are not navigation.
+        answer = re.sub(r"```.*?```", "", answer, flags=re.DOTALL)
+        host = urlsplit(manifest["host"])
+        linked_issues = set()
+        list_link = False
+        for url in re.findall(r"https?://[^\s<>()`]+", answer):
+            link = urlsplit(url.rstrip(".,;"))
+            query = parse_qs(link.query)
+            if ((link.scheme, link.netloc) != (host.scheme, host.netloc)
+                    or link.path != f"/ml/experiments/{manifest['experiment_id']}/issues"
+                    or query.get("o") != [manifest["workspace_id"]]):
+                continue
+            if "selectedIssueId" in query:
+                linked_issues.update(query["selectedIssueId"])
+            else:
+                list_link = True
+        assert list_link, "Final answer is missing the experiment Issues list link"
+        assert "" not in matching_issues, "Findings have no issue IDs"
+        missing = (matching_issues | created_issues) - linked_issues
+        assert not missing, f"Final answer is missing individual issue links: {sorted(missing)}"
+        return f"Detection {run_id} succeeded; its findings and final-answer issue links were verified."
     client = mlflow.MlflowClient(tracking_uri=manifest["tracking_uri"])
     traces = {}
     for trace_id, expected in manifest["snapshots"].items():
