@@ -213,7 +213,7 @@ def verify_outcome(participant_trace=None):
                         launched_runs.add(next_id)
                     if next_id != run_id:
                         run_id, succeeded, run_start, run_end = next_id, False, None, None
-                elif "/issue-detection-runs/" in command + str(response.get("name", "")):
+                elif response.get("state") and "/issue-detection-runs/" in command + str(response.get("name", "")):
                     status_id = str(response.get("job_run_id", ""))
                     if response.get("name") != f"experiments/{manifest['experiment_id']}/issue-detection-runs/{status_id}":
                         continue

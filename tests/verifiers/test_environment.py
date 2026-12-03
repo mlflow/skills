@@ -452,6 +452,13 @@ def test_issue_detection_ignores_unrelated_heredoc_quotes(issue_detection, launc
             verify_outcome(case.trace(*events))
 
 
+def test_issue_detection_multiple_api_responses_in_one_command(issue_detection):
+    case = issue_detection
+    command = "; ".join([case.launch[1]["command"], case.status_command, case.search_command])
+    output = "\n".join([case.launch[2], json.dumps(case.status), json.dumps(case.findings)])
+    assert verify_outcome(case.trace(bash(command, output)))
+
+
 @pytest.mark.parametrize("status_run,backend_state,passes", [
     ("789", "SUCCEEDED", True), ("other-run", "SUCCEEDED", False), ("789", "RUNNING", False),
 ])
