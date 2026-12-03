@@ -1,4 +1,4 @@
 interface:
   display_name: "Analyze MLflow Traces"
-  short_description: "Debug quality and latency with traces and issue detection"
-  default_prompt: "Analyze these MLflow traces and explain the root cause without changing code. On Databricks, use issue detection for recurring quality or performance problems."
+  short_description: "Analyze traces, agent failures, and chat sessions"
+  default_prompt: "Analyze these MLflow traces and explain the root cause without changing code."

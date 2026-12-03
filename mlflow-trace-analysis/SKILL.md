@@ -15,14 +15,7 @@ Prefer existing evidence. Only when no usable trace exists, reproduce once throu
 
 For recurring quality or performance problems in a Databricks experiment, use the
 [issue detection API](references/issue-detection.md) early to find patterns across
-traces. Reuse relevant completed findings or an active detection rather than
-launching duplicates. Inspect its cited traces and correlate findings with local
-source. For a single supplied trace, start with that trace directly; for local or
-OSS servers, continue manual trace analysis.
-
-Save additional issues found during Databricks trace analysis in the same
-experiment. Reuse existing issue IDs for duplicates and report one linked Issues
-list, following the issue detection guide.
+traces.
 
 ## Step 1: Fetch the trace
 
@@ -51,10 +44,6 @@ Read feedback **source, value, top-level rationale, validity and scope** before 
 
 Follow actual inputs and outputs from root to the first divergence, then downstream effects. Raw MLflow span I/O is usually serialized JSON in `attributes["mlflow.spanInputs"]` / `attributes["mlflow.spanOutputs"]`; parse it before interpreting it. If the root is an empty wrapper, inspect descendants. For other OTel sources or versions, inspect raw keys instead of assuming this schema.
 
-A failed fetch or empty preview does not establish that inputs or outputs were
-never logged. Retrieve the full trace before concluding that quality cannot be
-assessed.
-
 ## Step 5: Check errors and performance
 
 Check exception events and status messages. `OK` means execution success, not correct output; `STATUS_CODE_UNSET` is not itself an error. For performance, distinguish enclosing wrappers, overlapping child work and uninstrumented gaps; repeated names alone do not prove retries. Inspect recorded token usage rather than inventing cost or assuming a token spike proves injection.
@@ -62,11 +51,6 @@ Check exception events and status messages. `OK` means execution success, not co
 ## Step 6: Check the source
 
 Correlate the decisive span's observed data with relevant source/configuration when available. Function names are clues; autologged names follow framework conventions. Separate observed facts, plausible causes and missing evidence. Do not edit code, create scorers or run an evaluation for diagnosis alone.
-
-Use the local repository or a repository recorded in trace metadata. If source
-is unavailable, ask for access and label proposed fixes as unverified against
-code. Carry findings, cited trace IDs, and source locations into a requested
-implementation so the user does not have to copy advice between agents.
 
 See the [refund-policy evidence table](references/session-analysis.md#worked-example-refund-policy-propagation) for a retrieval miss, unsupported answer and later propagation.
 
@@ -79,9 +63,7 @@ step. A successful launch is not completed detection: track the run to its
 terminal state and retrieve its findings before reporting success. Report
 the checked run status when reusing findings too; an existing issue or its
 `source_id` alone does not establish successful completion or association with a
-later detection run. Report
-pending or failed detection explicitly if completion cannot be established, and
-continue manual analysis when detection is unavailable. In the final answer, use
+later detection run. In the final answer, use
 one **Issues** list with the returned IDs and direct links for the persisted
 issues, plus a link to the experiment's Issues list. Do not introduce a separate
 list of problems. If saving an issue is blocked, state its title and the exact

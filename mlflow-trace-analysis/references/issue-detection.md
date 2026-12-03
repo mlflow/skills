@@ -1,8 +1,7 @@
 # Databricks issue detection
 
 Use issue detection for recurring quality or performance problems in a
-Databricks experiment. Reuse relevant completed results or an active run.
-For one supplied trace, start with that trace directly.
+Databricks experiment.
 
 Check the detection run's status before reporting completion. An existing issue
 or `source_id` alone does not prove detection completed or that the issue belongs
@@ -48,17 +47,11 @@ persisted issues. Do not filter out existing issues solely because their
 evidence for relevance. Use the MLflow run-status API above; the returned ID need
 not resolve through the Jobs API.
 
-Share progress while waiting. Launch acceptance is not completion: report
-failed, blocked, or pending detection explicitly, and continue manual analysis
-when unavailable. Do not infer missing trace content from a failed fetch.
+Share progress while waiting. Launch acceptance is not completion.
 
 ## Save and report issues
 
-Save additional issues supported by trace evidence in the same experiment.
-Reuse an existing issue ID when the behavior and cause match; save distinct
-issues separately.
-
-Create each additional issue in the same experiment:
+To create an issue in the experiment:
 
 ```bash
 databricks api post \
@@ -93,15 +86,3 @@ blocker plainly without claiming the affected issue was persisted.
 
 Check completion with the status API and retrieve findings before the final
 answer. Do not stop at launch or hand the user a Jobs command to check it.
-If detection is genuinely blocked, include the Issues list link and the exact
-blocker, and do not claim the detection workflow completed.
-
-Inspect findings' full traces and correlate them with local source or the
-repository recorded in trace metadata. Preserve additional evidence-backed
-issues found during analysis, whether or not detection found them. If source is
-inaccessible, request access and label fixes
-as unverified against code. Pass findings, trace IDs, and source locations to
-`mlflow-agent-improvement` for a requested fix. Detection does not create
-regression evaluation or online scoring coverage. Carry the user's requested
-stages into that handoff, including comparable before/after traces and production
-monitoring when requested; diagnosis alone does not complete those stages.
