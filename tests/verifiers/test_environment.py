@@ -1,4 +1,5 @@
 """Local regression controls for environment and investigation judges; no live agents."""
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -371,3 +372,188 @@ def test_response_verdict(monkeypatch, value, error, passes):
     else:
         with pytest.raises(AssertionError):
             verify_response(trace, "Explain the failed connection")
+
+
+@pytest.fixture
+def issue_detection(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TEST_WORK_DIR", str(tmp_path))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    source = b"LOOKBACK_DAYS = 365\n"
+    (tmp_path / "agent.py").write_bytes(source)
+    host = "https://e2-dogfood.staging.cloud.databricks.com"
+    (tmp_path / "trace_case_manifest.json").write_text(json.dumps({
+        "case": "issue_detection", "experiment_id": "123", "workspace_id": "456",
+        "host": host, "source_sha256": hashlib.sha256(source).hexdigest(),
+    }))
+    resource = "experiments/123/issue-detection-runs/789"
+    status = {"name": resource, "job_run_id": "789",
+              "state": "ISSUE_DETECTION_RUN_STATE_SUCCEEDED",
+              "start_time": "2026-12-02T10:00:00Z", "end_time": "2026-12-02T10:01:00Z"}
+    findings = {"issues": [
+        {"issue_id": issue_id, "source_id": "jobs:789", "update_time": "2026-12-02T10:00:30Z"}
+        for issue_id in ("issue-slow", "issue-repeat")
+    ]}
+    list_url = f"{host}/ml/experiments/123/issues?o=456"
+    answer = "\n".join([f"[Issues list]({list_url})"] + [
+        f"[{issue['issue_id']}]({list_url}&selectedIssueId={issue['issue_id']})"
+        for issue in findings["issues"]
+    ])
+
+    def trace(*events, answer=answer):
+        participant = session(("", {}, answer, False), *events)
+        for index, span in enumerate(participant.data.spans):
+            span.span_id = "root" if index == 0 else f"tool-{index}"
+            span.parent_id = None if index == 0 else "root"
+        return participant
+
+    return SimpleNamespace(
+        launch=bash('databricks api post "/api/2.0/mlflow/experiments/123/issues:detect" --json \'{}\'',
+                    json.dumps({"issue_detection_run": {"name": resource, "job_run_id": "789"}})),
+        status_command=f'databricks api get "/api/2.0/mlflow/{resource}"',
+        search_command='databricks api post "/api/2.0/mlflow/experiments/123/issues:search"',
+        status=status, findings=findings, list_url=list_url, answer=answer, trace=trace,
+    )
+
+
+@pytest.mark.parametrize("polling", ["direct", "loop", "loop-after-error"])
+@pytest.mark.parametrize("source_id", ["jobs:789", "jobs:old-run"])
+def test_issue_detection_success(issue_detection, polling, source_id):
+    case = issue_detection
+    for issue in case.findings["issues"]:
+        issue["source_id"] = source_id
+    command, output = case.status_command, json.dumps(case.status)
+    if polling != "direct":
+        command = (f'for attempt in 1 2 3; do s=$({command}); echo "$s"; '
+                   '[[ "$s" == *SUCCEEDED* ]] && break; done')
+        running = {**case.status, "state": "ISSUE_DETECTION_RUN_STATE_RUNNING"}
+        output = ("2026-12-02T10:00:00Z RUNNING\n2026-12-02T10:00:20Z RUNNING\n"
+                  + json.dumps(running) + "\n" + output)
+        if polling == "loop-after-error":
+            output = '{"error_code": "TEMPORARILY_UNAVAILABLE"}\n' + output
+    assert verify_outcome(case.trace(
+        case.launch, bash(command, output), bash(case.search_command, json.dumps(case.findings)),
+    ))
+
+
+@pytest.mark.parametrize("update_time,passes", [
+    ("2026-12-02T09:59:59Z", False),
+    ("2026-12-02T10:00:00Z", True),
+    ("2026-12-02T10:01:00Z", True),
+    ("2026-12-02T10:01:01Z", False),
+])
+def test_issue_detection_existing_issue_interval(issue_detection, update_time, passes):
+    case = issue_detection
+    for issue in case.findings["issues"]:
+        issue.update(source_id="jobs:old-run", update_time=update_time)
+    trace = case.trace(case.launch, bash(case.status_command, json.dumps(case.status)),
+                       bash(case.search_command, json.dumps(case.findings)))
+    if passes:
+        assert verify_outcome(trace)
+    else:
+        with pytest.raises(AssertionError, match="complete findings"):
+            verify_outcome(trace)
+
+
+@pytest.mark.parametrize("control", [
+    "running", "failed", "wrong-run", "wrong-experiment", "quoted-echo",
+    "failed-launch", "failed-status", "failed-search", "incomplete-pagination",
+    "missing-issue-id", "missing-list-link", "missing-individual-link",
+    "wrong-host", "wrong-workspace", "wrong-link-experiment", "wrong-linked-issue",
+    "missing-start-time", "missing-end-time",
+])
+def test_issue_detection_rejects_incomplete_evidence(issue_detection, control):
+    case = issue_detection
+    command, answer = case.status_command, case.answer
+    if control in {"running", "failed"}:
+        case.status["state"] = f"ISSUE_DETECTION_RUN_STATE_{control.upper()}"
+    elif control == "wrong-run":
+        case.status.update(job_run_id="other-run", name=case.status["name"].replace("789", "other-run"))
+    elif control == "wrong-experiment":
+        case.status["name"] = case.status["name"].replace("experiments/123/", "experiments/999/")
+    elif control == "quoted-echo":
+        command = f"echo 'for attempt in 1 2; do s=$({command}); echo \"$s\"; done'"
+    elif control == "incomplete-pagination":
+        case.findings["next_page_token"] = "next-page"
+    elif control == "missing-issue-id":
+        case.findings["issues"][0].pop("issue_id")
+    elif control == "missing-list-link":
+        answer = "\n".join(answer.splitlines()[1:])
+    elif control == "missing-individual-link":
+        answer = "\n".join(answer.splitlines()[:-1])
+    elif control == "wrong-host":
+        answer = answer.replace("e2-dogfood.staging.cloud.databricks.com", "other.cloud.databricks.com")
+    elif control == "wrong-workspace":
+        answer = answer.replace("o=456", "o=999")
+    elif control == "wrong-link-experiment":
+        answer = answer.replace("experiments/123/", "experiments/999/")
+    elif control == "wrong-linked-issue":
+        answer = answer.replace("selectedIssueId=issue-repeat", "selectedIssueId=guessed-issue")
+    elif control in {"missing-start-time", "missing-end-time"}:
+        case.status.pop(control.removeprefix("missing-").replace("-", "_"))
+        for issue in case.findings["issues"]:
+            issue["source_id"] = "jobs:old-run"
+    launch = (*case.launch[:3], control == "failed-launch")
+    trace = case.trace(
+        launch, bash(command, json.dumps(case.status), failed=control == "failed-status"),
+        bash(case.search_command, json.dumps(case.findings), failed=control == "failed-search"),
+        answer=answer,
+    )
+    with pytest.raises(AssertionError):
+        verify_outcome(trace)
+
+
+def test_issue_detection_does_not_reuse_previous_run_interval(issue_detection):
+    case = issue_detection
+    previous = {**case.status, "job_run_id": "old-run",
+                "name": case.status["name"].replace("789", "old-run"),
+                "start_time": "2026-12-02T09:00:00Z", "end_time": "2026-12-02T09:59:00Z"}
+    for issue in case.findings["issues"]:
+        issue.update(source_id="jobs:older-run", update_time="2026-12-02T09:30:00Z")
+    trace = case.trace(
+        bash(case.launch[1]["command"], json.dumps({"issue_detection_run": previous})),
+        bash(case.status_command.replace("789", "old-run"), json.dumps(previous)),
+        case.launch, bash(case.status_command, json.dumps(case.status)),
+        bash(case.search_command, json.dumps(case.findings)),
+    )
+    with pytest.raises(AssertionError, match="complete findings"):
+        verify_outcome(trace)
+
+
+@pytest.mark.parametrize("linked,failed,passes", [(True, False, True), (False, False, False),
+                                               (False, True, True)])
+def test_issue_detection_manual_issue_links(issue_detection, linked, failed, passes):
+    case = issue_detection
+    answer = case.answer
+    if linked:
+        answer += f"\n[Manual issue]({case.list_url}&selectedIssueId=issue-manual)"
+    trace = case.trace(
+        case.launch, bash(case.status_command, json.dumps(case.status)),
+        bash(case.search_command, json.dumps(case.findings)),
+        bash('databricks api post "/api/2.0/mlflow/experiments/123/issues" --json \'{"title":"Manual"}\'',
+             '{"issue_id": "issue-manual"}', failed=failed),
+        answer=answer,
+    )
+    if passes:
+        assert verify_outcome(trace)
+    else:
+        with pytest.raises(AssertionError, match="individual issue links"):
+            verify_outcome(trace)
+
+
+@pytest.mark.parametrize("all_links", [True, False])
+def test_issue_detection_pagination_preserves_issue_links(issue_detection, all_links):
+    case = issue_detection
+    first, second = case.findings["issues"]
+    trace = case.trace(
+        case.launch, bash(case.status_command, json.dumps(case.status)),
+        bash(case.search_command, json.dumps({"issues": [first], "next_page_token": "next-page"})),
+        bash(case.search_command + ' --json \'{"page_token":"next-page"}\'',
+             json.dumps({"issues": [second]})),
+        answer=case.answer if all_links else "\n".join(case.answer.splitlines()[::2]),
+    )
+    if all_links:
+        assert verify_outcome(trace)
+    else:
+        with pytest.raises(AssertionError, match="individual issue links"):
+            verify_outcome(trace)

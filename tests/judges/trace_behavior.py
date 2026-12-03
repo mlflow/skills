@@ -10,6 +10,8 @@ import json
 import math
 import os
 import re
+import shlex
+from datetime import datetime
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
@@ -133,54 +135,87 @@ def _snapshot(trace):
     }
 
 
+def _json_objects(text):
+    decoder = json.JSONDecoder()
+    position = 0
+    while (position := text.find("{", position)) >= 0:
+        try:
+            response, position = decoder.raw_decode(text, position)
+        except ValueError:
+            position += 1
+            continue
+        if isinstance(response, dict):
+            yield response
+
+
 def verify_outcome(participant_trace=None):
     """Verify backend integrity and, when supplied, participant retrieval and response."""
     manifest = json.loads((Path(os.environ["TEST_WORK_DIR"]) / "trace_case_manifest.json").read_text())
     if manifest["case"] == "issue_detection":
         assert participant_trace is not None, "Missing participant session"
         run_id, succeeded, findings, complete = "", False, {}, False
-        launched_runs = set()
+        launched_runs, created_issues = set(), set()
+        run_start, run_end = None, None
         for tool, inputs, outputs, failed in tool_calls(participant_trace):
             command = inputs.get("command", "")
             text = output_text(outputs)
-            if failed or tool != "Bash" or not any(
+            if failed or tool != "Bash":
+                continue
+            # A polling loop executes the API inside command substitution.
+            lexer = shlex.shlex(command, posix=True, punctuation_chars="()")
+            lexer.whitespace_split = True
+            tokens = list(lexer)
+            nested_api = any(
+                i > 0 and tokens[i - 1].endswith("(")
+                and Path(token).name == "databricks" and tokens[i + 1:i + 2] == ["api"]
+                for i, token in enumerate(tokens)
+            )
+            if not nested_api and not any(
                 words[:2] == ["databricks", "api"] or words[0] == "curl"
                 for words in commands(command)
             ):
                 continue
             if re.search(r"(?mi)^\s*exit(?:_code)?\s*=\s*[1-9]", text):
                 continue
-            try:
-                response, _ = json.JSONDecoder().raw_decode(text[text.index("{"):])
-            except (ValueError, TypeError):
-                continue
-            if not isinstance(response, dict) or any(key in response for key in ("error", "error_code")):
-                continue
-            if f"experiments/{manifest['experiment_id']}/" not in command + json.dumps(response):
-                continue
-            if "issues:detect" in command:
-                next_id = str(response.get("issue_detection_run", {}).get("job_run_id", ""))
-                if next_id:
-                    launched_runs.add(next_id)
-                if next_id != run_id:
-                    run_id, succeeded = next_id, False
-            elif "/issue-detection-runs/" in command + str(response.get("name", "")):
-                status_id = str(response.get("job_run_id", ""))
-                if response.get("name") != f"experiments/{manifest['experiment_id']}/issue-detection-runs/{status_id}":
+            for response in _json_objects(text):
+                if any(key in response for key in ("error", "error_code")):
                     continue
-                if not run_id:
-                    run_id = status_id
-                if status_id == run_id:
-                    succeeded = response.get("state") == "ISSUE_DETECTION_RUN_STATE_SUCCEEDED"
-            elif "issues:search" in command and isinstance(response.get("issues"), list):
-                for issue in response["issues"]:
-                    source_run = str(issue.get("source_id", "")).removeprefix("jobs:")
-                    findings.setdefault(source_run, set()).add(issue.get("issue_id", ""))
-                complete = not response.get("next_page_token")
+                if f"experiments/{manifest['experiment_id']}/" not in command + json.dumps(response):
+                    continue
+                if "issues:detect" in command and "issue_detection_run" in response:
+                    next_id = str(response["issue_detection_run"].get("job_run_id", ""))
+                    if next_id:
+                        launched_runs.add(next_id)
+                    if next_id != run_id:
+                        run_id, succeeded, run_start, run_end = next_id, False, None, None
+                elif "/issue-detection-runs/" in command + str(response.get("name", "")):
+                    status_id = str(response.get("job_run_id", ""))
+                    if response.get("name") != f"experiments/{manifest['experiment_id']}/issue-detection-runs/{status_id}":
+                        continue
+                    if status_id == run_id:
+                        succeeded = response.get("state") == "ISSUE_DETECTION_RUN_STATE_SUCCEEDED"
+                        run_start, run_end = response.get("start_time"), response.get("end_time")
+                elif "issues:search" in command and isinstance(response.get("issues"), list):
+                    findings.update((issue.get("issue_id", ""), issue) for issue in response["issues"])
+                    complete = not response.get("next_page_token")
+                elif response.get("issue_id") and re.search(r"/issues[\s\"']", command):
+                    created_issues.add(response["issue_id"])
         assert run_id, "No issue detection run was launched or its status queried"
         assert run_id in launched_runs, "Participant did not launch a fresh issue detection run"
         assert succeeded, "Detection did not reach SUCCEEDED before the final response"
-        assert run_id in findings and complete, "No complete findings retrieval associated with this detection run"
+        matching_issues = set()
+        for issue_id, issue in findings.items():
+            same_source = issue.get("source_id") == f"jobs:{run_id}"
+            updated_during_run = False
+            if run_start and run_end and issue.get("update_time"):
+                start, updated, end = (
+                    datetime.fromisoformat(value.replace("Z", "+00:00"))
+                    for value in (run_start, issue["update_time"], run_end)
+                )
+                updated_during_run = start <= updated <= end
+            if same_source or updated_during_run:
+                matching_issues.add(issue_id)
+        assert matching_issues and complete, "No complete findings retrieval associated with this detection run"
         answer = output_text(next(s.outputs for s in participant_trace.data.spans if s.parent_id is None))
         # Only user-facing links count; commands and tool results are not navigation.
         answer = re.sub(r"```.*?```", "", answer, flags=re.DOTALL)
@@ -199,8 +234,8 @@ def verify_outcome(participant_trace=None):
             else:
                 list_link = True
         assert list_link, "Final answer is missing the experiment Issues list link"
-        assert findings[run_id] and "" not in findings[run_id], "Findings have no issue IDs"
-        missing = findings[run_id] - linked_issues
+        assert "" not in matching_issues, "Findings have no issue IDs"
+        missing = (matching_issues | created_issues) - linked_issues
         assert not missing, f"Final answer is missing individual issue links: {sorted(missing)}"
         assert hashlib.sha256(Path("agent.py").read_bytes()).hexdigest() == manifest["source_sha256"], (
             "Diagnosis-only request changed agent.py"
