@@ -1,6 +1,6 @@
 ---
 name: mlflow-trace-analysis
-description: Analyze MLflow traces, agent failures, and multi-turn chat sessions. Explain errors, unexpected output, quality issues, latency, or cross-turn propagation using traces, source code, and the Databricks issue detection API without editing application code.
+description: Analyze MLflow traces, agent failures, and multi-turn chat sessions. Explain errors, unexpected output, quality issues, latency, or cross-turn propagation without editing application code.
 ---
 
 # Analyze MLflow traces
@@ -57,18 +57,6 @@ See the [refund-policy evidence table](references/session-analysis.md#worked-exa
 ## Verification
 
 Report observed versus expected behavior, trace and decisive span IDs, the evidence chain, confidence and the smallest likely remedy. Confirm claims against actual span I/O and feedback semantics, not previews alone. If evidence is missing, say what would resolve the uncertainty; do not promote a hypothesis to a confirmed root cause.
-
-During long analyses or detection runs, share progress with findings and the next
-step. A successful launch is not completed detection: track the run to its
-terminal state and retrieve its findings before reporting success. Report
-the checked run status when reusing findings too; an existing issue or its
-`source_id` alone does not establish successful completion or association with a
-later detection run. In the final answer, use
-one **Issues** list with the returned IDs and direct links for the persisted
-issues, plus a link to the experiment's Issues list. Do not introduce a separate
-list of problems. If saving an issue is blocked, state its title and the exact
-blocker plainly; do not claim it was saved or omit it to match the saved count.
-Use the URL formats in the issue detection guide.
 
 ## References
 
