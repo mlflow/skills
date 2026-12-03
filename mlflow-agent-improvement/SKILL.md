@@ -1,7 +1,8 @@
 ---
 name: mlflow-agent-improvement
 description: >-
-  Fix or change an AI agent's behavior using MLflow traces and regression tests.
+  Find and fix AI agent quality or performance issues, or change agent behavior,
+  using MLflow traces and regression tests.
   Use for wrong answers, missing tool calls, new business rules, or context and
   token-cost optimization. Diagnose first, prove a regression fails, implement
   the smallest fix, and verify it passes without breaking existing behavior.
