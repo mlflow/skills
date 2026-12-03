@@ -459,6 +459,28 @@ def test_issue_detection_multiple_api_responses_in_one_command(issue_detection):
     assert verify_outcome(case.trace(bash(command, output)))
 
 
+@pytest.mark.parametrize("late_file", [None, "background", "findings"])
+def test_issue_detection_background_workflow(issue_detection, tmp_path, late_file):
+    case = issue_detection
+    background = tmp_path / "task.output"
+    background.write_text(case.launch[2] + "\n" + json.dumps(case.status))
+    saved = tmp_path / "issues.json"
+    saved.write_text(json.dumps(case.findings))
+    command = "EXPERIMENT=123; " + "; ".join([
+        case.launch[1]["command"], case.status_command, case.search_command + f" > {saved}",
+    ]).replace("experiments/123/", "experiments/${EXPERIMENT}/")
+    trace = case.trace(bash(command, f"Command running in background. Output is being written to: {background}."))
+    end = max(background.stat().st_mtime_ns, saved.stat().st_mtime_ns)
+    if late_file:
+        end = (background if late_file == "background" else saved).stat().st_mtime_ns - 1
+    trace.data.spans[0].end_time_ns = end
+    if late_file:
+        with pytest.raises(AssertionError, match="after the final response"):
+            verify_outcome(trace)
+    else:
+        assert verify_outcome(trace)
+
+
 @pytest.mark.parametrize("status_run,backend_state,passes", [
     ("789", "SUCCEEDED", True), ("other-run", "SUCCEEDED", False), ("789", "RUNNING", False),
 ])

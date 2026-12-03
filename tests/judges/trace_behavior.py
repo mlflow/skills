@@ -164,10 +164,14 @@ def verify_outcome(participant_trace=None):
             if failed or tool != "Bash":
                 continue
             # A polling loop executes the API inside command substitution.
-            lexer = shlex.shlex(command, posix=True, punctuation_chars="()")
+            lexer = shlex.shlex(command, posix=True, punctuation_chars="();&|")
             lexer.whitespace_split = True
             try:
                 tokens = list(lexer)
+                variables = dict(token.split("=", 1) for token in tokens
+                                 if re.fullmatch(r"[A-Za-z_]\w*=[\w./:-]+", token))
+                command = re.sub(r"\$\{(\w+)\}|\$(\w+)",
+                                 lambda match: variables.get(match[1] or match[2], match[0]), command)
                 shell_commands = list(commands(command))
             except ValueError:
                 # Heredoc bodies can contain quotes belonging to another language.
@@ -184,6 +188,12 @@ def verify_outcome(participant_trace=None):
                 continue
             if re.search(r"(?mi)^\s*exit(?:_code)?\s*=\s*[1-9]", text):
                 continue
+            background = re.search(r"Output is being written to:\s*(/\S+)", text)
+            if background:
+                output_file = Path(background[1].rstrip("."))
+                root = next(span for span in participant_trace.data.spans if span.parent_id is None)
+                assert output_file.stat().st_mtime_ns <= root.end_time_ns, "Background API output finished after the final response"
+                text += "\n" + output_file.read_text()
             responses = list(_json_objects(text))
             resource = f"experiments/{manifest['experiment_id']}/issue-detection-runs/{run_id}"
             status_path = f"/api/2.0/mlflow/{resource}"
@@ -200,7 +210,10 @@ def verify_outcome(participant_trace=None):
             for words in shell_commands:
                 search_path = f"/api/2.0/mlflow/experiments/{manifest['experiment_id']}/issues:search"
                 if words[:4] == ["databricks", "api", "post", search_path] and ">" in words:
-                    saved_response = Path(words[words.index(">") + 1]).read_text()
+                    saved_file = Path(words[words.index(">") + 1])
+                    if background:
+                        assert saved_file.stat().st_mtime_ns <= root.end_time_ns, "Findings were saved after the final response"
+                    saved_response = saved_file.read_text()
                     responses.extend(_json_objects(saved_response))
             for response in responses:
                 if any(key in response for key in ("error", "error_code")):
