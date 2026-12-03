@@ -22,14 +22,8 @@ def main():
     if any(k in prompt for k in ["trace id", "debug trace", "why did", "what went wrong", "analyze trace"]):
         suggestions.append("💡 Use the `mlflow-trace-analysis` skill to debug this trace.")
 
-    if any(k in prompt for k in [
-        "debug my agent", "debug this agent", "agent failure", "root cause my agent",
-        "agent is slow", "agent gives poor answers",
-    ]):
-        suggestions.append(
-            "💡 Use the `mlflow-trace-analysis` skill to investigate MLflow traces and call the "
-            "issue detection API for recurring quality or performance issues on Databricks."
-        )
+    if any(k in prompt for k in ["debug my agent", "debug this agent", "agent failure", "root cause my agent"]):
+        suggestions.append("💡 Use the `mlflow-trace-analysis` skill to root-cause the failure from MLflow traces.")
 
     if any(k in prompt for k in ["session", "conversation", "chat history", "multi-turn"]):
         suggestions.append("💡 Use the `mlflow-trace-analysis` skill to analyze chat sessions.")
