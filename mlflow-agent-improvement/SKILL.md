@@ -115,6 +115,8 @@ separately from tests passed; do not claim the user approved a trace they have n
 
 ## Verification
 
+When using issue detection, include the experiment's Issues-page link and link each returned issue by title.
+
 Report the diagnosis, changed files, exact commands and observed fail-before/pass-after results, existing-test
 outcome, and fresh trace ID/URL. State missing verification honestly. Completion requires passing regressions,
 no regressions in previously passing cases, and user confirmation of the fresh behavior. After three

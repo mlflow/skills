@@ -17,6 +17,8 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
+from databricks.sdk import WorkspaceClient
+
 import mlflow
 from mlflow.entities import Feedback
 from mlflow.genai.scorers import list_scorers, scorer
@@ -182,7 +184,25 @@ def verify_outcome(participant_trace=None):
                 continue
             if re.search(r"(?mi)^\s*exit(?:_code)?\s*=\s*[1-9]", text):
                 continue
-            for response in _json_objects(text):
+            responses = list(_json_objects(text))
+            resource = f"experiments/{manifest['experiment_id']}/issue-detection-runs/{run_id}"
+            status_path = f"/api/2.0/mlflow/{resource}"
+            filtered_success = re.search(
+                r'(?m)^\s*"state":\s*"ISSUE_DETECTION_RUN_STATE_SUCCEEDED"\s*,?\s*$', text
+            )
+            if (filtered_success and any(words[:4] == ["databricks", "api", "get", status_path]
+                                         for words in shell_commands)
+                    and not any(response.get("name") == resource for response in responses)):
+                # Recover timing metadata when the participant displayed only the state.
+                responses.append(WorkspaceClient(profile=manifest["profile"]).api_client.do(
+                    "GET", status_path
+                ))
+            for words in shell_commands:
+                search_path = f"/api/2.0/mlflow/experiments/{manifest['experiment_id']}/issues:search"
+                if words[:4] == ["databricks", "api", "post", search_path] and ">" in words:
+                    saved_response = Path(words[words.index(">") + 1]).read_text()
+                    responses.extend(_json_objects(saved_response))
+            for response in responses:
                 if any(key in response for key in ("error", "error_code")):
                     continue
                 if f"experiments/{manifest['experiment_id']}/" not in command + json.dumps(response):

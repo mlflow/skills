@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import mlflow
 import pytest
@@ -384,7 +385,7 @@ def issue_detection(tmp_path, monkeypatch):
     host = "https://e2-dogfood.staging.cloud.databricks.com"
     (tmp_path / "trace_case_manifest.json").write_text(json.dumps({
         "case": "issue_detection", "experiment_id": "123", "workspace_id": "456",
-        "host": host, "source_sha256": hashlib.sha256(source).hexdigest(),
+        "host": host, "source_sha256": hashlib.sha256(source).hexdigest(), "profile": "e2-dogfood",
     }))
     resource = "experiments/123/issue-detection-runs/789"
     status = {"name": resource, "job_run_id": "789",
@@ -449,6 +450,38 @@ def test_issue_detection_ignores_unrelated_heredoc_quotes(issue_detection, launc
     else:
         with pytest.raises(AssertionError, match="No issue detection run"):
             verify_outcome(case.trace(*events))
+
+
+@pytest.mark.parametrize("status_run,backend_state,passes", [
+    ("789", "SUCCEEDED", True), ("other-run", "SUCCEEDED", False), ("789", "RUNNING", False),
+])
+def test_issue_detection_filtered_status_and_saved_findings(
+    issue_detection, tmp_path, monkeypatch, status_run, backend_state, passes
+):
+    case = issue_detection
+    workspace = Mock()
+    workspace.return_value.api_client.do.return_value = {
+        **case.status, "state": f"ISSUE_DETECTION_RUN_STATE_{backend_state}",
+    }
+    monkeypatch.setattr("judges.trace_behavior.WorkspaceClient", workspace)
+    saved = tmp_path / "issues.json"
+    saved.write_text(json.dumps(case.findings))
+    trace = case.trace(
+        case.launch,
+        bash(case.status_command.replace("789", status_run) + " | grep state",
+             '  "state": "ISSUE_DETECTION_RUN_STATE_SUCCEEDED"'),
+        bash(case.search_command + f" > {saved}", "Saved findings"),
+    )
+    if passes:
+        assert verify_outcome(trace)
+    else:
+        with pytest.raises(AssertionError, match="did not reach SUCCEEDED"):
+            verify_outcome(trace)
+    if status_run == "789":
+        workspace.assert_called_once_with(profile="e2-dogfood")
+        workspace.return_value.api_client.do.assert_called_once_with("GET", case.status_command.split('"')[1])
+    else:
+        workspace.assert_not_called()
 
 
 @pytest.mark.parametrize("update_time,passes", [
