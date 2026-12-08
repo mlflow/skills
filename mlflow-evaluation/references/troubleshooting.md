@@ -57,7 +57,7 @@ proof.
 | Unsupported aggregation | Check installed accepted names; historical `median`/`p90` support does not imply `p50`/`p99`/`sum`. |
 | Scorer registration fails | Verify identifier, permissions, template, and installed CLI help. Use native Python registration for clearer errors; no legacy `--output pass/fail` fallback. |
 | Monitoring serialization fails | Verify custom imports, annotations, and available dependencies in the target environment. See [online monitoring](databricks-online-monitoring.md). |
-| Registered scorer never scores production | Registration is not startup. Check lifecycle state, explicit sample configuration, warehouse access, and asynchronous assessment errors. |
+| Registered scorer never scores production | Registration is not startup. Check lifecycle state, explicit sample configuration, warehouse access, and asynchronous assessment errors. `STARTED` reflects only the sample rate, and traces created during an MLflow run are skipped. Verify with [online monitoring](databricks-online-monitoring.md) step 4. |
 | High failure rate or human disagreement | Review actual verdicts against the agreed criterion; use existing human labels and held-out agreement before changing the judge. Do not loosen criteria just to improve metrics. |
 
 A helper report is not the oracle: compare its counts to raw row-level outputs, typed scores,
