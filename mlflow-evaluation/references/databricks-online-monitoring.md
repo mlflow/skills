@@ -10,13 +10,14 @@ Apply registered scorers to a sample of production traces on Databricks. Set up 
 4. Emit a test trace, wait for asynchronous scoring, and confirm an assessment from the registered scorer appears on that trace. Check the sample rate and any assessment errors. Increase traffic gradually only after this verification. `STARTED` only means the saved sample rate is above zero. Local scorer calls, `mlflow.genai.evaluate()` results, and assessments you log yourself do not show that monitoring works.
    - After `start()`, emit test traces **outside any MLflow run** and record their IDs. Don't score or log assessments on them yourself. Traces created during an active run (`mlflow.start_run()`, `mlflow.genai.evaluate()`) carry `mlflow.sourceRun`, and monitoring skips them. At a low sample rate, emit enough traces that some are selected, or agree a higher test rate with the user; one unselected trace proves nothing.
    - Tell the user the expected wait: the job runs every 15 minutes by default, and first scores can take 15–20 minutes. Check with short commands you wait on, such as one read every 2–3 minutes, for up to about 30 minutes. A background watcher stops when your turn ends. Read only the recorded IDs. On Unity Catalog traces, each read uses the warehouse, so follow the [readback stop rules](../../mlflow-trace-instrumentation/references/databricks.md#verification).
-   - Read assessments by the scorer's name. The SDK exposes it as `Assessment.name`; pandas `search_traces` rows store it as `assessment_name`, with no `name` key. See [assessment fields](../../mlflow-trace-analysis/references/trace-structure.md#assessments). A matching feedback on a test trace without `mlflow.assessment.sourceRunId`, which evaluation runs set, is the monitor's result. Session scorers write to the first trace of each session.
+   - Read assessments by the scorer's name. The SDK exposes it as `Assessment.name`; pandas `search_traces` rows store it as `assessment_name`, with no `name` key. See [assessment fields](../../mlflow-trace-analysis/references/trace-structure.md#assessments). The monitor's feedback carries `mlflow.assessment.scorerName` in its metadata and no `mlflow.assessment.sourceRunId`. Evaluation runs set `sourceRunId`, and feedback you log yourself has no `scorerName`, so the snippet skips both. Session scorers write to the first trace of each session.
 
      ```python
      # test_trace_ids: IDs recorded above; scorer_name: the registered scorer's name
      for trace_id in test_trace_ids:
          for a in mlflow.get_trace(trace_id).search_assessments(name=scorer_name, type="feedback"):
-             if "mlflow.assessment.sourceRunId" not in (a.metadata or {}):
+             metadata = a.metadata or {}
+             if "mlflow.assessment.scorerName" in metadata and "mlflow.assessment.sourceRunId" not in metadata:
                  print(trace_id, a.value, a.error)
      ```
 
