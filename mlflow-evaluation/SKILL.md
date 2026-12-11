@@ -1,6 +1,6 @@
 ---
 name: mlflow-evaluation
-description: Design MLflow scorers and run GenAI evaluation on an agent, dataset, precomputed outputs, or traces. Use for quality criteria, judges, MemAlign, datasets, evaluation runs, and results analysis.
+description: Design MLflow scorers and run GenAI evaluation on an agent, dataset, precomputed outputs, or traces. Use for quality criteria, judges, MemAlign, datasets, evaluation runs, results analysis, and production monitoring with registered scorers.
 ---
 
 # Agent evaluation
@@ -98,7 +98,8 @@ Evaluate **three representative records**, or the user's smaller explicit budget
   [advanced-evaluation.md](references/advanced-evaluation.md).
 - Databricks production scoring:
   [databricks-online-monitoring.md](references/databricks-online-monitoring.md); registration alone does not
-  start monitoring.
+  start monitoring. Read it before registering, and verify with its step 4: `STARTED`, local scores, and
+  evaluation results do not show that monitoring scored new traces.
 - Judge disagreement, domain-expert labels, Review App, or MemAlign: `mlflow-evaluation` and its [alignment
   reference](references/judge-alignment.md).
 - Registered-prompt optimization / GEPA: [prompt-optimization.md](references/prompt-optimization.md).
