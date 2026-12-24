@@ -28,7 +28,7 @@ Session-level assessments normally live on the first session trace and have `mlf
 
 ## Step 4: Reconstruct the conversation
 
-Search the same bounded session with a suitable page size and `--order-by 'timestamp_ms ASC'`. After discovering available paths, use `--extract-fields` for IDs, time, state, assessments and turn I/O. Some clients expose `info.trace_metadata.\`mlflow.traceInputs\`` / `mlflow.traceOutputs`; do not assume these exist. Nested span extraction can be incomplete: fetch full traces only where required data is missing or a turn needs deeper inspection. Follow continuation tokens, preserving bounds and ordering. A first page is not the whole conversation.
+Search the same bounded session with a suitable page size and `--order-by 'timestamp_ms ASC'`. After discovering available paths, use `--extract-fields` for IDs, time, state, assessments and turn I/O. Take each turn's I/O from its root span (`parent_span_id == null`) `mlflow.spanInputs` / `mlflow.spanOutputs`; the `mlflow.traceInputs` / `mlflow.traceOutputs` metadata is a truncated preview, so do not use it. Nested span extraction can be incomplete: fetch full traces only where required data is missing or a turn needs deeper inspection. Follow continuation tokens, preserving bounds and ordering. A first page is not the whole conversation.
 
 Redirect CLI JSON to a file before parsing it. Large trace output can exceed an agent shell's output limit and make a direct pipe appear empty.
 

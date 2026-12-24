@@ -28,7 +28,7 @@ All entries below are optional keys in `trace_metadata` or `tags`; metadata valu
 | metadata | `mlflow.trace.user`, `mlflow.trace.session` | str?; `"user-42"`, `"chat-42"` |
 | metadata | `mlflow.modelId`, `mlflow.sourceRun` | str?; `"m-0123456789abcdef0123456789abcdef"`, `"0123456789abcdef0123456789abcdef"` |
 | metadata | `mlflow.trace.tokenUsage` | JSON str?; `'{"input_tokens":10,"output_tokens":5,"total_tokens":15}'` |
-| metadata | `mlflow.traceInputs`, `mlflow.traceOutputs` | JSON str?; `'{"question":"Hi"}'`, `'"Hello"'` |
+| metadata | `mlflow.traceInputs`, `mlflow.traceOutputs` | str?; truncated preview (≤250 chars), often not valid JSON. Do not parse; read the root span's `mlflow.spanInputs` / `mlflow.spanOutputs` |
 | tags | `mlflow.traceName` | str?; `"answer"` |
 | tags | `mlflow.linkedPrompts` | JSON str?; `'[{"name":"assistant","version":"1"}]'` |
 | tags | `mlflow.trace.sourceScorer` | str?; `"Correctness"` (scorer-generated trace) |
